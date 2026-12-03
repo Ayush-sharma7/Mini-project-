@@ -1,0 +1,35 @@
+VALIDATION RESULTS
+Accuracy: 0.8913043478260869
+Macro F1: 0.8647656691134952
+              precision    recall  f1-score   support
+
+        high       0.93      0.93      0.93        42
+         low       0.82      0.75      0.78        12
+      medium       0.87      0.89      0.88        38
+
+    accuracy                           0.89        92
+   macro avg       0.87      0.86      0.86        92
+weighted avg       0.89      0.89      0.89        92
+
+Confusion Matrix:
+[[39  0  3]
+ [ 1  9  2]
+ [ 2  2 34]]
+
+FINAL TEST RESULTS
+Accuracy: 0.7391304347826086
+Macro F1: 0.742030492030492
+              precision    recall  f1-score   support
+
+        high       0.72      0.85      0.78        34
+         low       0.80      0.71      0.75        17
+      medium       0.73      0.66      0.69        41
+
+    accuracy                           0.74        92
+   macro avg       0.75      0.74      0.74        92
+weighted avg       0.74      0.74      0.74        92
+
+Confusion Matrix:
+[[29  0  5]
+ [ 0 12  5]
+ [11  3 27]]
