@@ -1,0 +1,22 @@
+# Python & virtual environments
+__pycache__/
+*.py[cod]
+*$py.class
+venv/
+.venv/
+env/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Streamlit secrets & local config overrides
+.streamlit/secrets.toml
+
+# Environment & IDE files
+.env
+.env.*
+.vscode/
+.idea/
+*.log
+Thumbs.db
+.DS_Store
