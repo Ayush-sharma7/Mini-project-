@@ -118,5 +118,12 @@ class TestCivicPulseDashboard(unittest.TestCase):
         self.assertEqual(len(at.download_button), 1)
 
 
+    def test_streamlit_cloud_entrypoint_loads(self):
+        cloud_entry = BASE_DIR / "streamlit_app.py"
+        at = AppTest.from_file(str(cloud_entry), default_timeout=15).run()
+        self.assertFalse(at.exception)
+        self.assertEqual(len(at.metric), 4)
+
+
 if __name__ == "__main__":
     unittest.main()
