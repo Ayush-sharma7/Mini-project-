@@ -16,6 +16,7 @@ SAFETY_PHRASES = [
     "dangerous electric wire",
     "exposed electric wire",
     "exposed live wire",
+    "exposed electrical wire",
     "live electric wire",
     "live wire",
     "electric wire sparking",
@@ -39,7 +40,7 @@ SAFETY_PHRASES = [
 SUPPORTED_URGENCIES = ("low", "medium", "high", "critical")
 SUPPORTED_STATUSES = ("Pending human review", "Approved", "In Progress", "Resolved")
 
-DEPARTMENT_LOW_CONFIDENCE_THRESHOLD = 0.40
+DEPARTMENT_LOW_CONFIDENCE_THRESHOLD = 0.5
 URGENCY_LOW_CONFIDENCE_THRESHOLD = 0.55
 
 

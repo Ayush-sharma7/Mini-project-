@@ -23,6 +23,11 @@ y_train = train["urgency"]
 
 X_val = validation["english_gloss"].fillna("")
 y_val = validation["urgency"]
+print("\nTraining Dataset Distribution:")
+print(y_train.value_counts())
+
+print("\nValidation Dataset Distribution:")
+print(y_val.value_counts())
 
 models = {
     "TF-IDF Logistic Regression": Pipeline([
