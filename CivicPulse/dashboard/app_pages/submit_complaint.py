@@ -6,6 +6,10 @@ import streamlit as st
 from utils.api_client import status_badge, submit_complaint, urgency_badge
 from src.location_extractor import format_location
 
+
+MAX_IMAGE_SIZE = 5 * 1024 * 1024  # 5 MB
+
+
 EXAMPLE_COMPLAINTS = {
     "Safety hazard (electricity)": (
         "There is a live electric wire sparking near Sector 14 Metro Station and it is dangerous for pedestrians."
@@ -21,6 +25,7 @@ EXAMPLE_COMPLAINTS = {
     ),
 }
 
+
 st.subheader("Register a new complaint")
 
 selected_example = st.pills(
@@ -33,7 +38,66 @@ if selected_example and st.session_state.get("last_applied_example") != selected
     st.session_state["complaint_input_text"] = EXAMPLE_COMPLAINTS[selected_example]
     st.session_state["last_applied_example"] = selected_example
 
+
+# -----------------------------------------
+# IMAGE UPLOAD SECTION
+# -----------------------------------------
+
+st.markdown("### 📸 Attach Problem Evidence")
+
+st.caption(
+    "Upload a photograph showing the actual civic issue. "
+    "This will help officers visually understand the complaint."
+)
+
+uploaded_image = st.file_uploader(
+    "Choose a complaint image",
+    type=["jpg", "jpeg", "png", "webp"],
+    accept_multiple_files=False,
+    key="complaint_image_upload",
+    help="Supported formats: JPG, JPEG, PNG and WEBP. Maximum size: 5 MB."
+)
+
+image_bytes = None
+image_valid = True
+
+if uploaded_image is not None:
+
+    if uploaded_image.size > MAX_IMAGE_SIZE:
+        st.error(
+            "Image size exceeds 5 MB. Please upload a smaller image."
+        )
+        image_valid = False
+
+    else:
+        image_bytes = uploaded_image.getvalue()
+
+        st.success("Image uploaded successfully!")
+
+        with st.container(border=True):
+            st.markdown("**Image Preview**")
+
+            st.image(
+                image_bytes,
+                caption=uploaded_image.name,
+                use_container_width=True,
+            )
+
+            st.caption(
+                f"File: {uploaded_image.name} | "
+                f"Size: {uploaded_image.size / 1024:.2f} KB"
+            )
+
+
+st.divider()
+
+
+# -----------------------------------------
+# COMPLAINT SUBMISSION FORM
+# -----------------------------------------
+
 with st.form("citizen_complaint_form"):
+
     citizen_complaint = st.text_area(
         "Describe your problem",
         key="complaint_input_text",
@@ -49,42 +113,124 @@ with st.form("citizen_complaint_form"):
         width="content",
     )
 
+
+# -----------------------------------------
+# SUBMIT COMPLAINT
+# -----------------------------------------
+
 if submit_button:
+
     cleaned = citizen_complaint.strip()
+
+    st.session_state["last_submitted_prediction"] = None
+    st.session_state["last_submitted_image"] = None
+    st.session_state["last_submitted_image_name"] = None
+
     if len(cleaned) < 5:
+
         st.warning(
             "Please enter a complaint with at least 5 characters.",
             title="Complaint too short",
         )
+
+    elif not image_valid:
+
+        st.warning(
+            "Please upload a valid image smaller than 5 MB."
+        )
+
     else:
+
         try:
             with st.spinner("Analyzing complaint with CivicPulse AI..."):
+
                 result = submit_complaint(cleaned)
+
             st.session_state["last_submitted_prediction"] = result
+
+            # Keep image in the current Streamlit session
+            if image_bytes is not None:
+
+                st.session_state["last_submitted_image"] = image_bytes
+                st.session_state["last_submitted_image_name"] = uploaded_image.name
+
+            st.rerun()
+
         except Exception as exc:
-            st.error(f"Complaint submission failed: {exc}", title="Submission error")
+
+            st.error(
+                f"Complaint submission failed: {exc}",
+                title="Submission error",
+            )
+
+
+# -----------------------------------------
+# DISPLAY SUBMISSION RESULT
+# -----------------------------------------
 
 result = st.session_state.get("last_submitted_prediction")
+
 if result:
+
     st.success(
         f"Ticket #{result['complaint_id']} registered and routed for human verification.",
         title="Complaint submitted",
     )
 
     with st.container(border=True):
+
         st.subheader("AI triage & routing result")
+
         st.markdown(
             f"{urgency_badge(result['urgency'])}  {status_badge(result['status'])}"
         )
 
+        # ---------------------------------
+        # DISPLAY UPLOADED IMAGE
+        # ---------------------------------
+
+        submitted_image = st.session_state.get("last_submitted_image")
+
+        if submitted_image:
+
+            st.markdown("### 📸 Complaint Evidence")
+
+            st.image(
+                submitted_image,
+                caption=st.session_state.get(
+                    "last_submitted_image_name",
+                    "Uploaded complaint image",
+                ),
+                use_container_width=True,
+            )
+
+            st.info(
+                "Image preview is available in the current session. "
+                "Permanent image storage and ticket association "
+                "have not been integrated yet."
+            )
+
+        # ---------------------------------
+        # SAFETY ALERTS
+        # ---------------------------------
+
         if result.get("possible_safety_hazard"):
-            phrases = ", ".join(result.get("matched_safety_phrases") or [])
+
+            phrases = ", ".join(
+                result.get("matched_safety_phrases") or []
+            )
+
             st.error(
                 f"Matched safety indicators: {phrases}. Urgency was escalated to CRITICAL.",
                 title="Safety hazard detected",
             )
 
+        # ---------------------------------
+        # PREDICTION METRICS
+        # ---------------------------------
+
         res_cols = st.columns(3)
+
         res_cols[0].metric(
             "Predicted department",
             result["department"],
@@ -93,6 +239,7 @@ if result:
             border=True,
             height="stretch",
         )
+
         res_cols[1].metric(
             "Assigned urgency",
             str(result["urgency"]).upper(),
@@ -101,6 +248,7 @@ if result:
             border=True,
             height="stretch",
         )
+
         res_cols[2].metric(
             "Extracted location",
             format_location(result.get("location")),
@@ -110,45 +258,77 @@ if result:
             height="stretch",
         )
 
+        # ---------------------------------
+        # HUMAN REVIEW
+        # ---------------------------------
+
         reasons = result.get("review_reasons") or []
+
         if reasons:
+
             st.warning(
                 "\n".join(f"- {reason}" for reason in reasons),
                 title="Flagged for human verification",
             )
+
         else:
+
             st.info(
                 "Prediction confidence met automated thresholds; queued for routine human verification.",
                 title="Human verification required",
             )
 
+        # ---------------------------------
+        # ALTERNATIVE PREDICTIONS
+        # ---------------------------------
+
         dept_alts = result.get("department_alternatives") or []
         urg_alts = result.get("urgency_alternatives") or []
+
         if dept_alts or urg_alts:
+
             alt_col1, alt_col2 = st.columns(2)
+
             with alt_col1:
+
                 if dept_alts:
+
                     st.markdown("**Top department candidates**")
+
                     st.dataframe(
                         pd.DataFrame(dept_alts),
                         column_config={
-                            "label": st.column_config.TextColumn("Department"),
+                            "label": st.column_config.TextColumn(
+                                "Department"
+                            ),
                             "score": st.column_config.ProgressColumn(
-                                "Confidence", min_value=0.0, max_value=1.0, format="percent"
+                                "Confidence",
+                                min_value=0.0,
+                                max_value=1.0,
+                                format="percent",
                             ),
                         },
                         hide_index=True,
                         alt="Top three candidate departments with model confidence",
                     )
+
             with alt_col2:
+
                 if urg_alts:
+
                     st.markdown("**Top urgency candidates**")
+
                     st.dataframe(
                         pd.DataFrame(urg_alts),
                         column_config={
-                            "label": st.column_config.TextColumn("Urgency"),
+                            "label": st.column_config.TextColumn(
+                                "Urgency"
+                            ),
                             "score": st.column_config.ProgressColumn(
-                                "Confidence", min_value=0.0, max_value=1.0, format="percent"
+                                "Confidence",
+                                min_value=0.0,
+                                max_value=1.0,
+                                format="percent",
                             ),
                         },
                         hide_index=True,
