@@ -52,6 +52,10 @@ app.add_middleware(
 
 class ComplaintRequest(BaseModel):
     complaint: str = Field(min_length=5, max_length=2000)
+    # Optional browser-provided GPS coordinates (only sent with citizen permission).
+    gps_latitude: float | None = Field(default=None, ge=-90.0, le=90.0)
+    gps_longitude: float | None = Field(default=None, ge=-180.0, le=180.0)
+    gps_accuracy_m: float | None = Field(default=None, gt=0.0, le=100000.0)
 
 
 class ReviewRequest(BaseModel):
@@ -95,6 +99,14 @@ def format_complaint(row) -> dict[str, Any]:
         complaint.get("possible_safety_hazard")
     )
     complaint["review_required"] = bool(complaint.get("review_required"))
+
+    latitude = complaint.get("gps_latitude")
+    longitude = complaint.get("gps_longitude")
+    complaint["gps_maps_url"] = (
+        f"https://www.google.com/maps?q={latitude},{longitude}"
+        if latitude is not None and longitude is not None
+        else None
+    )
 
     return complaint
 
@@ -141,8 +153,32 @@ def get_metadata():
 
 @app.post("/predict")
 def predict(request: ComplaintRequest):
+    # Latitude and longitude must be provided together.
+    if (request.gps_latitude is None) != (request.gps_longitude is None):
+        raise HTTPException(
+            status_code=400,
+            detail="GPS latitude and longitude must be provided together.",
+        )
+
+    if request.gps_accuracy_m is not None and request.gps_latitude is None:
+        raise HTTPException(
+            status_code=400,
+            detail="GPS accuracy can only be provided with GPS coordinates.",
+        )
+
     try:
         result = predict_complaint(request.complaint)
+
+        # Keep GPS coordinates separate from the NLP-extracted text location.
+        result["gps_latitude"] = request.gps_latitude
+        result["gps_longitude"] = request.gps_longitude
+        result["gps_accuracy_m"] = request.gps_accuracy_m
+        result["gps_maps_url"] = (
+            f"https://www.google.com/maps?q={request.gps_latitude},{request.gps_longitude}"
+            if request.gps_latitude is not None
+            and request.gps_longitude is not None
+            else None
+        )
 
         with db_session() as connection:
             cursor = connection.execute(
@@ -157,13 +193,16 @@ def predict(request: ComplaintRequest):
                     urgency_alternatives,
                     location,
                     location_type,
+                    gps_latitude,
+                    gps_longitude,
+                    gps_accuracy_m,
                     possible_safety_hazard,
                     matched_safety_phrases,
                     review_required,
                     review_reasons,
                     status
                 )
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     result["complaint"],
@@ -175,6 +214,9 @@ def predict(request: ComplaintRequest):
                     json.dumps(result["urgency_alternatives"]),
                     json.dumps(result["location"]),
                     result["location_type"],
+                    result["gps_latitude"],
+                    result["gps_longitude"],
+                    result["gps_accuracy_m"],
                     int(result["possible_safety_hazard"]),
                     json.dumps(result["matched_safety_phrases"]),
                     int(result["review_required"]),
@@ -197,6 +239,7 @@ def predict(request: ComplaintRequest):
             status_code=500,
             detail="Prediction or database operation failed.",
         ) from error
+
 
 
 @app.get("/complaints")

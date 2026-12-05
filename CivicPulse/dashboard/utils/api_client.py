@@ -71,20 +71,32 @@ def clear_complaint_caches() -> None:
     _fetch_complaints_cached.clear()
 
 
-def submit_complaint(complaint: str) -> dict[str, Any]:
-    """Submit a citizen complaint for classification and persistence."""
+def submit_complaint(
+    complaint: str,
+    gps_latitude: float | None = None,
+    gps_longitude: float | None = None,
+    gps_accuracy_m: float | None = None,
+) -> dict[str, Any]:
+    """Submit a complaint and optional citizen-consented GPS coordinates."""
+    payload = {
+        "complaint": complaint,
+        "gps_latitude": gps_latitude,
+        "gps_longitude": gps_longitude,
+        "gps_accuracy_m": gps_accuracy_m,
+    }
+
     api_url = get_api_url()
     if api_url:
         response = requests.post(
             f"{api_url}/predict",
-            json={"complaint": complaint},
+            json=payload,
             timeout=30,
         )
         response.raise_for_status()
         result = response.json()
     else:
         initialize_database()
-        result = api_predict(ComplaintRequest(complaint=complaint))
+        result = api_predict(ComplaintRequest(**payload))
 
     clear_complaint_caches()
     return result
@@ -203,16 +215,26 @@ def show_complaint_drawer(record: dict[str, Any]) -> None:
         ":material/analytics: Dept confidence": f"{record['department_confidence']:.1%}",
         ":material/speed: Urgency": str(record["urgency"]).upper(),
         ":material/analytics: Urgency confidence": f"{record['urgency_confidence']:.1%}",
-        ":material/location_on: Location": format_location(record.get("location")),
+        ":material/location_on: Text-extracted location": format_location(record.get("location")),
         ":material/fact_check: Review required": "Yes" if record["review_required"] else "No",
         ":material/schedule: Submitted at": str(record.get("created_at") or "—"),
     }
+    if record.get("gps_latitude") is not None and record.get("gps_longitude") is not None:
+        meta[":material/my_location: GPS latitude"] = f"{record['gps_latitude']:.6f}"
+        meta[":material/my_location: GPS longitude"] = f"{record['gps_longitude']:.6f}"
+        if record.get("gps_accuracy_m") is not None:
+            meta[":material/my_location: GPS accuracy"] = f"±{record['gps_accuracy_m']:.1f} m"
+
     if record.get("reviewed_at"):
         meta[":material/verified: Reviewed at"] = str(record["reviewed_at"])
     if record.get("reviewer_notes"):
         meta[":material/notes: Reviewer notes"] = str(record["reviewer_notes"])
 
     st.table(meta, border="horizontal", width="content")
+
+    gps_maps_url = record.get("gps_maps_url")
+    if gps_maps_url:
+        st.link_button("Open reported GPS location in Google Maps", gps_maps_url)
 
     reasons = record.get("review_reasons") or []
     if reasons:

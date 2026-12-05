@@ -88,6 +88,9 @@ def initialize_database(db_path: Path | None = None) -> Path:
         _ensure_column(connection, "complaints", "urgency_alternatives", "TEXT")
         _ensure_column(connection, "complaints", "reviewer_notes", "TEXT")
         _ensure_column(connection, "complaints", "reviewed_at", "TIMESTAMP")
+        _ensure_column(connection, "complaints", "gps_latitude", "REAL")
+        _ensure_column(connection, "complaints", "gps_longitude", "REAL")
+        _ensure_column(connection, "complaints", "gps_accuracy_m", "REAL")
 
         connection.commit()
 

@@ -5,6 +5,7 @@ import streamlit as st
 
 from utils.api_client import status_badge, submit_complaint, urgency_badge
 from src.location_extractor import format_location
+from streamlit_gps_location import gps_location_button
 
 
 MAX_IMAGE_SIZE = 5 * 1024 * 1024  # 5 MB
@@ -91,6 +92,51 @@ if uploaded_image is not None:
 
 st.divider()
 
+# -----------------------------------------
+# LIVE GPS LOCATION
+# -----------------------------------------
+
+st.markdown("### 📍 Share Your Current Location")
+
+st.caption("Allow location access to help officers identify the complaint site.")
+
+location_data = gps_location_button(
+    buttonText="📍 Get My Current Location"
+)
+
+st.write("GPS Response:", location_data)
+
+if (
+    isinstance(location_data, dict)
+    and location_data.get("latitude") is not None
+    and location_data.get("longitude") is not None
+):
+    st.session_state["complaint_location"] = {
+        "latitude": location_data["latitude"],
+        "longitude": location_data["longitude"],
+        "accuracy": location_data.get("accuracy"),
+    }
+
+gps = st.session_state.get("complaint_location")
+
+if gps:
+    st.success("Location detected successfully!")
+
+    col1, col2 = st.columns(2)
+
+    col1.metric("Latitude", f"{gps['latitude']:.6f}")
+    col2.metric("Longitude", f"{gps['longitude']:.6f}")
+
+    if gps.get("accuracy") is not None:
+        st.caption(f"GPS accuracy: ±{gps['accuracy']:.1f} metres")
+
+    st.link_button(
+        "Open Location in Google Maps",
+        f"https://www.google.com/maps?q={gps['latitude']},{gps['longitude']}"
+    )
+else:
+    st.info("Share your location using the location button above.")
+
 
 # -----------------------------------------
 # COMPLAINT SUBMISSION FORM
@@ -144,7 +190,14 @@ if submit_button:
         try:
             with st.spinner("Analyzing complaint with CivicPulse AI..."):
 
-                result = submit_complaint(cleaned)
+                gps = st.session_state.get("complaint_location") or {}
+
+                result = submit_complaint(
+                    cleaned,
+                    gps_latitude=gps.get("latitude"),
+                    gps_longitude=gps.get("longitude"),
+                    gps_accuracy_m=gps.get("accuracy"),
+                )
 
             st.session_state["last_submitted_prediction"] = result
 
