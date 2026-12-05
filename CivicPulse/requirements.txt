@@ -11,3 +11,4 @@ en-core-web-sm @ https://github.com/explosion/spacy-models/releases/download/en_
 requests>=2.32.0
 httpx>=0.27.0
 streamlit-geolocation==0.0.10
+streamlit-gps-location==1.2.2
